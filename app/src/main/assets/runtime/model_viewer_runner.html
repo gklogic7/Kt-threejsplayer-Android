@@ -1,0 +1,387 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no" />
+  <title>3D Asset Studio Runner</title>
+  <style>
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: #141619;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    }
+    canvas { display: block; width: 100%; height: 100%; touch-action: none; }
+    #asset-status {
+      position: fixed;
+      top: 50%;
+      left: 50%;
+      transform: translate(-50%, -50%);
+      max-width: min(420px, calc(100vw - 32px));
+      padding: 12px 16px;
+      border-radius: 10px;
+      background: rgba(26, 29, 34, 0.92);
+      border: 1px solid #353B45;
+      color: #D8DEE9;
+      font-size: 13px;
+      line-height: 1.45;
+      text-align: center;
+      box-shadow: 0 10px 28px rgba(0, 0, 0, 0.45);
+      z-index: 30;
+      pointer-events: none;
+    }
+    #asset-status.error {
+      border-color: #E06C5A;
+      color: #F6C5BC;
+      text-align: left;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 12px;
+      white-space: pre-wrap;
+      pointer-events: auto;
+    }
+    #asset-status.hidden { display: none; }
+  </style>
+</head>
+<body>
+<div id="asset-status">Loading 3D asset offline…</div>
+<script type="module">
+  import * as THREE from 'three';
+  import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+  import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+  import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+  import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
+  import { KTX2Loader } from 'three/addons/loaders/KTX2Loader.js';
+  import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
+  import { OBJLoader } from 'three/addons/loaders/OBJLoader.js';
+  import { MTLLoader } from 'three/addons/loaders/MTLLoader.js';
+  import { FBXLoader } from 'three/addons/loaders/FBXLoader.js';
+  import { STLLoader } from 'three/addons/loaders/STLLoader.js';
+  import { PLYLoader } from 'three/addons/loaders/PLYLoader.js';
+  import { ColladaLoader } from 'three/addons/loaders/ColladaLoader.js';
+
+  const statusEl = document.getElementById('asset-status');
+  function showStatus(text, isError = false) {
+    if (!statusEl) return;
+    statusEl.textContent = text;
+    statusEl.classList.toggle('error', isError);
+    statusEl.classList.remove('hidden');
+  }
+  function hideStatus() {
+    if (statusEl) statusEl.classList.add('hidden');
+  }
+
+  const params = new URLSearchParams(window.location.search);
+  const assetPath = params.get('asset') || '';
+  const ext = assetPath.split('.').pop().toLowerCase();
+
+  function encodeAssetUrl(relPath) {
+    const cleaned = relPath.replace(/^\/+/, '');
+    return './' + cleaned.split('/').map((seg) => encodeURIComponent(seg)).join('/');
+  }
+
+  const initW = Math.max(window.innerWidth, 1);
+  const initH = Math.max(window.innerHeight, 1);
+
+  const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+  renderer.setSize(initW, initH);
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 1.12;
+  document.body.appendChild(renderer.domElement);
+
+  const scene = new THREE.Scene();
+  scene.background = new THREE.Color('#141619');
+  try {
+    const pmrem = new THREE.PMREMGenerator(renderer);
+    scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+  } catch (e) {
+    console.warn('RoomEnvironment fallback skipped:', e && e.message ? e.message : e);
+  }
+
+  const camera = new THREE.PerspectiveCamera(45, initW / initH, 0.05, 500);
+  camera.position.set(3.5, 2.5, 4.5);
+
+  const controls = new OrbitControls(camera, renderer.domElement);
+  controls.enableDamping = true;
+  controls.dampingFactor = 0.06;
+
+  // Balanced 3-point studio lighting so even untextured or metallic GLB/OBJ/STL models read clearly
+  const ambient = new THREE.AmbientLight(0xffffff, 0.35);
+  ambient.name = 'Studio_AmbientFill';
+  scene.add(ambient);
+
+  const hemi = new THREE.HemisphereLight(0xdbe8ff, 0x26211c, 0.95);
+  hemi.name = 'Studio_HemisphereLight';
+  scene.add(hemi);
+
+  const keyLight = new THREE.DirectionalLight(0xfff1dc, 2.5);
+  keyLight.name = 'Studio_KeyLight';
+  keyLight.position.set(5, 8, 6);
+  keyLight.castShadow = true;
+  keyLight.shadow.mapSize.set(1024, 1024);
+  scene.add(keyLight);
+
+  const rimLight = new THREE.DirectionalLight(0x5b9bd5, 1.2);
+  rimLight.name = 'Studio_RimLight';
+  rimLight.position.set(-5, 3, -4);
+  scene.add(rimLight);
+
+  // Subtle shadow-catching studio floor disc
+  const floor = new THREE.Mesh(
+    new THREE.CircleGeometry(12, 64),
+    new THREE.MeshStandardMaterial({ color: 0x1a1d22, roughness: 0.72, metalness: 0.15 })
+  );
+  floor.name = 'Studio_StageFloor';
+  floor.rotation.x = -Math.PI / 2;
+  floor.position.y = -0.002;
+  floor.receiveShadow = true;
+  scene.add(floor);
+
+  let mixer = null;
+  const clock = new THREE.Clock();
+
+  function frameObject(obj) {
+    obj.updateMatrixWorld(true);
+    const box = new THREE.Box3().setFromObject(obj);
+    if (box.isEmpty()) {
+      console.warn('Loaded model has an empty bounding box; keeping default transform.');
+      return;
+    }
+
+    const size = box.getSize(new THREE.Vector3());
+    const maxDim = Math.max(size.x, size.y, size.z);
+    if (Number.isFinite(maxDim) && maxDim > 1e-6) {
+      const targetSize = 2.8;
+      const scale = targetSize / maxDim;
+      obj.scale.multiplyScalar(scale);
+    }
+
+    // Recompute world matrices after scaling before centering and grounding on y = 0
+    obj.updateMatrixWorld(true);
+    box.setFromObject(obj);
+    const center = box.getCenter(new THREE.Vector3());
+    obj.position.x -= center.x;
+    obj.position.z -= center.z;
+    obj.position.y -= box.min.y;
+    obj.updateMatrixWorld(true);
+
+    box.setFromObject(obj);
+    const finalSize = box.getSize(new THREE.Vector3());
+    const sphere = box.getBoundingSphere(new THREE.Sphere());
+    const radius = Math.max(sphere.radius, 0.6);
+    const fovRad = THREE.MathUtils.degToRad(camera.fov);
+    const dist = Math.max((radius / Math.sin(fovRad * 0.5)) * 1.35, 2.2);
+
+    const targetY = Math.max(finalSize.y * 0.45, 0.35);
+    controls.target.set(0, targetY, 0);
+    camera.position.set(dist * 0.72, targetY + dist * 0.48, dist * 0.85);
+    camera.near = Math.max(radius / 200, 0.01);
+    camera.far = Math.max(radius * 200, 500);
+    camera.updateProjectionMatrix();
+    controls.maxDistance = Math.max(radius * 30, 50);
+    controls.update();
+  }
+
+  function prepareMeshes(root) {
+    let meshCount = 0;
+    root.traverse((c) => {
+      if (c.isMesh) {
+        meshCount++;
+        c.castShadow = true;
+        c.receiveShadow = true;
+        if (c.geometry && !c.geometry.attributes.normal) {
+          c.geometry.computeVertexNormals();
+        }
+        if (!c.material) {
+          c.material = new THREE.MeshStandardMaterial({ color: 0xd0d6de, roughness: 0.48, metalness: 0.2 });
+        }
+      }
+    });
+    return meshCount;
+  }
+
+  async function loadAsset() {
+    if (!assetPath) {
+      showStatus('No 3D asset specified for the standalone runner.', true);
+      return;
+    }
+    const displayName = assetPath.split('/').pop() || assetPath;
+    showStatus(`Loading ${displayName}…`);
+    const url = encodeAssetUrl(assetPath);
+
+    if (ext === 'glb' || ext === 'gltf') {
+      const loader = new GLTFLoader();
+      const libsBase = window.__THREE_STUDIO_LIBS_BASE__ || 'https://project.threejsplayer.local/__studio_libs__';
+
+      try {
+        const draco = new DRACOLoader();
+        draco.setDecoderPath(`${libsBase}/active/addons/libs/draco/gltf/`);
+        loader.setDRACOLoader(draco);
+      } catch (e) {
+        console.warn('DRACOLoader setup skipped:', e && e.message ? e.message : e);
+      }
+
+      try {
+        const ktx2 = new KTX2Loader();
+        ktx2.setTranscoderPath(`${libsBase}/active/addons/libs/basis/`);
+        ktx2.detectSupport(renderer);
+        loader.setKTX2Loader(ktx2);
+      } catch (e) {
+        console.warn('KTX2Loader setup skipped:', e && e.message ? e.message : e);
+      }
+
+      try {
+        loader.setMeshoptDecoder(MeshoptDecoder);
+      } catch (e) {
+        console.warn('MeshoptDecoder setup skipped:', e && e.message ? e.message : e);
+      }
+
+      const gltf = await loader.loadAsync(url);
+      const root = gltf.scene || (gltf.scenes && gltf.scenes[0]);
+      if (!root) {
+        throw new Error('GLTF/GLB file did not contain a valid scene.');
+      }
+      root.name = displayName;
+      const meshCount = prepareMeshes(root);
+      scene.add(root);
+      frameObject(root);
+      if (gltf.animations && gltf.animations.length > 0) {
+        mixer = new THREE.AnimationMixer(root);
+        gltf.animations.forEach((clip, i) => {
+          const action = mixer.clipAction(clip);
+          if (i === 0) action.play();
+        });
+      }
+      console.info(`Loaded ${displayName} offline (${meshCount} meshes, ${(gltf.animations || []).length} animations).`);
+      hideStatus();
+    } else if (ext === 'obj') {
+      const objLoader = new OBJLoader();
+      // If a companion .mtl exists alongside this .obj in a folder/ZIP project, load it automatically
+      if (assetPath.includes('/')) {
+        const mtlPath = assetPath.replace(/\.obj$/i, '.mtl');
+        try {
+          const mtlResp = await fetch(encodeAssetUrl(mtlPath));
+          if (mtlResp.ok) {
+            const mtlText = await mtlResp.text();
+            const mtlLoader = new MTLLoader();
+            const baseDir = assetPath.substring(0, assetPath.lastIndexOf('/') + 1);
+            mtlLoader.setResourcePath(encodeAssetUrl(baseDir));
+            const materials = mtlLoader.parse(mtlText, encodeAssetUrl(baseDir));
+            materials.preload();
+            objLoader.setMaterials(materials);
+          }
+        } catch (_) {}
+      }
+      const obj = await objLoader.loadAsync(url);
+      obj.name = displayName;
+      const meshCount = prepareMeshes(obj);
+      scene.add(obj);
+      frameObject(obj);
+      console.info(`Loaded OBJ '${displayName}' offline (${meshCount} meshes).`);
+      hideStatus();
+    } else if (ext === 'fbx') {
+      const fbx = await new FBXLoader().loadAsync(url);
+      fbx.name = displayName;
+      const meshCount = prepareMeshes(fbx);
+      scene.add(fbx);
+      frameObject(fbx);
+      if (fbx.animations && fbx.animations.length > 0) {
+        mixer = new THREE.AnimationMixer(fbx);
+        fbx.animations.forEach((clip, i) => {
+          const a = mixer.clipAction(clip);
+          if (i === 0) a.play();
+        });
+      }
+      console.info(`Loaded FBX '${displayName}' offline (${meshCount} meshes).`);
+      hideStatus();
+    } else if (ext === 'stl' || ext === 'ply') {
+      const geo = ext === 'stl' ? await new STLLoader().loadAsync(url) : await new PLYLoader().loadAsync(url);
+      if (!geo.attributes.normal) geo.computeVertexNormals();
+      const hasVertexColors = !!geo.attributes.color;
+      const mat = new THREE.MeshStandardMaterial({
+        color: hasVertexColors ? 0xffffff : 0xd0d6de,
+        vertexColors: hasVertexColors,
+        roughness: 0.45,
+        metalness: 0.22
+      });
+      const mesh = new THREE.Mesh(geo, mat);
+      mesh.name = displayName;
+      mesh.castShadow = true;
+      mesh.receiveShadow = true;
+      scene.add(mesh);
+      frameObject(mesh);
+      console.info(`Loaded ${ext.toUpperCase()} '${displayName}' offline.`);
+      hideStatus();
+    } else if (ext === 'dae') {
+      const collada = await new ColladaLoader().loadAsync(url);
+      collada.scene.name = displayName;
+      prepareMeshes(collada.scene);
+      scene.add(collada.scene);
+      frameObject(collada.scene);
+      console.info(`Loaded Collada '${displayName}' offline.`);
+      hideStatus();
+    } else if (ext === 'json') {
+      const resp = await fetch(url);
+      if (!resp.ok) throw new Error(`HTTP ${resp.status} reading ${displayName}`);
+      const data = await resp.json();
+      let loaded = null;
+      if (data && data.asset && (data.meshes || data.scenes || data.nodes)) {
+        // Handle glTF JSON saved with a .json extension
+        const gltfLoader = new GLTFLoader();
+        const gltf = await new Promise((resolve, reject) => gltfLoader.parse(JSON.stringify(data), './', resolve, reject));
+        loaded = gltf.scene;
+      } else if (data && data.data && data.data.attributes) {
+        // Standalone Three.js BufferGeometry JSON
+        const geo = new THREE.BufferGeometryLoader().parse(data);
+        if (!geo.attributes.normal) geo.computeVertexNormals();
+        loaded = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ color: 0xd0d6de, roughness: 0.45, metalness: 0.25 }));
+      } else {
+        loaded = new THREE.ObjectLoader().parse(data);
+      }
+      if (!loaded) throw new Error('JSON file did not parse into a Three.js object or geometry.');
+      loaded.name = displayName;
+      prepareMeshes(loaded);
+      scene.add(loaded);
+      frameObject(loaded);
+      console.info(`Loaded JSON scene '${displayName}' offline.`);
+      hideStatus();
+    } else {
+      throw new Error('Unsupported standalone 3D asset extension: .' + ext);
+    }
+  }
+
+  loadAsset().catch((err) => {
+    const msg = err && err.message ? err.message : String(err);
+    console.error('Failed to load 3D asset:', msg);
+    showStatus(`Failed to load 3D model:\n${msg}\n\nTip: If this is a multi-file .gltf with external .bin or texture files, import the folder or ZIP archive instead of a single file.`, true);
+  });
+
+  function syncViewportSize() {
+    const w = Math.max(window.innerWidth, 1);
+    const h = Math.max(window.innerHeight, 1);
+    camera.aspect = w / h;
+    camera.updateProjectionMatrix();
+    renderer.setSize(w, h);
+  }
+
+  window.addEventListener('resize', syncViewportSize);
+  if (typeof ResizeObserver !== 'undefined') {
+    new ResizeObserver(syncViewportSize).observe(document.documentElement);
+  }
+
+  function animate() {
+    requestAnimationFrame(animate);
+    const dt = clock.getDelta();
+    if (mixer) mixer.update(dt);
+    controls.update();
+    renderer.render(scene, camera);
+  }
+  animate();
+</script>
+</body>
+</html>

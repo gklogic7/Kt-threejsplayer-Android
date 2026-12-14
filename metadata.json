@@ -1,0 +1,6 @@
+{
+  "name": "Three.js Project Player",
+  "description": "100% offline Android 3D studio for importing, executing, inspecting, debugging, and exporting complete Three.js ES-module projects.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

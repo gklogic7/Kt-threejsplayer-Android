@@ -1,0 +1,130 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no" />
+  <title>Physics Collision Sandbox — Cannon-es &amp; Rapier 3D</title>
+  <style>
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: #141619;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+    canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+      touch-action: none;
+    }
+    .physics-hud {
+      position: fixed;
+      left: 50%;
+      bottom: 72px;
+      transform: translateX(-50%);
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      max-width: calc(100vw - 20px);
+      padding: 6px 8px;
+      background: rgba(24, 27, 32, 0.90);
+      border: 1px solid #353B45;
+      border-radius: 12px;
+      backdrop-filter: blur(8px);
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+      z-index: 20;
+    }
+    @media (min-width: 820px) {
+      .physics-hud {
+        bottom: 14px;
+      }
+    }
+    .hud-group {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+    }
+    .hud-divider {
+      width: 1px;
+      height: 20px;
+      background: #353B45;
+      margin: 0 2px;
+    }
+    .hud-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 4px 8px;
+      border-radius: 7px;
+      background: #1E2126;
+      border: 1px solid #2E343D;
+      color: #D8DEE9;
+      font-size: 10px;
+      font-weight: 700;
+      letter-spacing: 0.04em;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      white-space: nowrap;
+    }
+    .hud-dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: #5CB874;
+    }
+    .hud-btn {
+      appearance: none;
+      border: 1px solid #353B45;
+      background: #23272F;
+      color: #C8D0DC;
+      border-radius: 7px;
+      padding: 6px 10px;
+      font-size: 11px;
+      font-weight: 600;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: background 120ms ease, border-color 120ms ease, color 120ms ease;
+    }
+    .hud-btn:active {
+      transform: scale(0.97);
+    }
+    .hud-btn.active {
+      background: #E89B3C;
+      border-color: #F2B25C;
+      color: #141619;
+    }
+    .hud-btn.reset {
+      border-color: #4A5260;
+      color: #F0B866;
+    }
+  </style>
+</head>
+<body>
+  <div id="physics-hud" class="physics-hud" role="toolbar" aria-label="Physics Sandbox Controls">
+    <div class="hud-group">
+      <span class="hud-badge"><span class="hud-dot"></span><span id="engine-label">LOADING</span></span>
+      <span class="hud-badge" id="body-count">0 bodies</span>
+    </div>
+    <div class="hud-divider"></div>
+    <div class="hud-group">
+      <button type="button" class="hud-btn active" id="mode-drop">Drop Shape</button>
+      <button type="button" class="hud-btn" id="mode-fling">Fling Sphere</button>
+    </div>
+    <div class="hud-divider"></div>
+    <div class="hud-group">
+      <button type="button" class="hud-btn active" data-preset="pyramid">Pyramid</button>
+      <button type="button" class="hud-btn" data-preset="dominoes">Dominoes</button>
+      <button type="button" class="hud-btn" data-preset="pendulum">Pendulum</button>
+      <button type="button" class="hud-btn reset" id="btn-reset">Reset</button>
+    </div>
+  </div>
+  <script type="module" src="./main.js"></script>
+</body>
+</html>

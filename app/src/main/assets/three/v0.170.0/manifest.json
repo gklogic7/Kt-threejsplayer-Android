@@ -1,0 +1,59 @@
+{
+  "versionId": "v0.170.0",
+  "version": "0.170.0",
+  "displayName": "Three.js r170 (0.170.0)",
+  "bundled": true,
+  "fileCount": 257,
+  "sizeBytes": 8988785,
+  "modules": {
+    "core": [
+      "three.module.js",
+      "three.core.js"
+    ],
+    "controls": [
+      "OrbitControls",
+      "MapControls",
+      "TrackballControls",
+      "TransformControls",
+      "DragControls"
+    ],
+    "loaders": [
+      "GLTFLoader",
+      "OBJLoader",
+      "FBXLoader",
+      "STLLoader",
+      "PLYLoader",
+      "ColladaLoader",
+      "SVGLoader",
+      "FontLoader",
+      "RGBELoader",
+      "EXRLoader",
+      "KTX2Loader",
+      "DRACOLoader"
+    ],
+    "effects": [
+      "EffectComposer",
+      "RenderPass",
+      "UnrealBloomPass",
+      "SSAOPass",
+      "OutlinePass",
+      "ShaderPass",
+      "OutputPass"
+    ],
+    "renderers": [
+      "CSS2DRenderer",
+      "CSS3DRenderer"
+    ],
+    "exporters": [
+      "GLTFExporter",
+      "OBJExporter",
+      "STLExporter"
+    ],
+    "decoders": [
+      "Draco WASM/JS",
+      "Basis/KTX2 Transcoder",
+      "Meshopt Decoder",
+      "fflate ZIP"
+    ]
+  }
+}
